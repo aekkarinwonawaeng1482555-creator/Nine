@@ -1,0 +1,555 @@
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+local Window = Rayfield:CreateWindow({
+   Name = "💎 DOLA ULTIMATE V15 | FIXED ALL + DASH",
+   LoadingTitle = "กำลังโหลดระบบ...",
+   LoadingSubtitle = "by Dola + Bors",
+   ConfigurationSaving = { Enabled = false },
+   KeySystem = false
+})
+-- ตัวแปรหลัก
+local savedPoints = {
+   Point1 = nil,
+   Point2 = nil,
+   Point3 = nil,
+   Point4 = nil,
+   Point5 = nil
+}
+_G.Flying = false
+_G.Noc = false
+_G.AirWalk = false
+_G.WallWalk = false
+_G.InfJump = false
+_G.AFK = false
+_G.ESP_Highlight = false
+_G.ESP_Distance = false
+-- ตัวแปร Bors Dash
+local DefaultDash = 10
+local DashUiReady = false
+-- ค่าพื้นฐาน + ค่าปัจจุบัน + ค่าที่บันทึกไว้ก่อนรีเซ็ต
+local DefaultSpeed = 16
+local CurrentSpeed = 16
+local LastSpeed = 16
+local DefaultJump = 50
+local CurrentJump = 50
+local LastJump = 50
+-- ตัวแปรสำหรับวาปคน
+local TargetPlayerName = ""
+-- ตัวแปร ESP
+local RainbowSpeed = 0.3
+local RainbowOffset = 0
+local ESPObjects = {}
+-- ฟังก์ชันสร้างสีเรนโบว์
+local function GetRainbowColor(offset)
+   local r = math.sin(offset * 6 + 0) * 0.5 + 0.5
+   local g = math.sin(offset * 6 + 2) * 0.5 + 0.5
+   local b = math.sin(offset * 6 + 4) * 0.5 + 0.5
+   return Color3.new(r, g, b)
+end
+-- ฟังก์ชันล้าง ESP ทั้งหมด
+local function ClearESP()
+   for _, objs in pairs(ESPObjects) do
+      for _, v in pairs(objs) do
+         if v and v:IsA("Instance") then v:Destroy() end
+      end
+   end
+   ESPObjects = {}
+end
+-- ฟังก์ชันอัปเดตค่าความเร็ว/กระโดด
+local function ApplyStats()
+   local lp = game.Players.LocalPlayer
+   if lp.Character and lp.Character:FindFirstChild("Humanoid") then
+      local hum = lp.Character.Humanoid
+      hum.WalkSpeed = CurrentSpeed
+      hum.UseJumpPower = true
+      hum.JumpPower = CurrentJump
+   end
+end
+-- ฟังก์ชันค้นหาและวาปไปหาผู้เล่น
+local function TeleportToPlayerByName(inputName)
+   inputName = inputName:lower()
+   if inputName == "" then return end
+   local found = nil
+   for _, plr in ipairs(game:GetService("Players"):GetPlayers()) do
+      if plr ~= game.Players.LocalPlayer and plr.Name:lower():find(inputName, 1, true) then
+         found = plr
+         break
+      end
+   end
+   if not found then return end
+   if not found.Character or not found.Character:FindFirstChild("HumanoidRootPart") then return end
+   local lp = game.Players.LocalPlayer
+   if lp.Character and lp.Character:FindFirstChild("HumanoidRootPart") then
+      lp.Character.HumanoidRootPart.CFrame = found.Character.HumanoidRootPart.CFrame + Vector3.new(0, 3, 0)
+      lp.Character.HumanoidRootPart.Velocity = Vector3.new(0, 0, 0)
+   end
+end
+-- ฟังก์ชันบันทึกจุด & วาป
+local function SavePoint(slot)
+   local lp = game.Players.LocalPlayer
+   if lp.Character and lp.Character:FindFirstChild("HumanoidRootPart") then
+      savedPoints[slot] = lp.Character.HumanoidRootPart.CFrame
+   end
+end
+local function TeleportToPoint(slot)
+   if not savedPoints[slot] then return end
+   local lp = game.Players.LocalPlayer
+   if lp.Character and lp.Character:FindFirstChild("HumanoidRootPart") then
+      lp.Character.HumanoidRootPart.CFrame = savedPoints[slot]
+      lp.Character.HumanoidRootPart.Velocity = Vector3.new(0,0,0)
+   end
+end
+-- ฟังก์ชันสร้าง Bors Custom Dash UI
+local function LoadBorsDash()
+   if DashUiReady then return end
+   DashUiReady = true
+   local UserInputService = game:GetService("UserInputService")
+   local Player = game.Players.LocalPlayer
+
+   local ScreenGui = Instance.new("ScreenGui", game.CoreGui)
+   ScreenGui.Name = "BorsCustomDash"
+   ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+   -- แผงควบคุมสี่เหลี่ยมสายรุ้ง
+   local MainFrame = Instance.new("Frame", ScreenGui)
+   MainFrame.Size = UDim2.new(0, 180, 0, 120)
+   MainFrame.Position = UDim2.new(0.1, 0, 0.4, 0)
+   MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+   MainFrame.BorderSizePixel = 0
+   Instance.new("UICorner", MainFrame)
+
+   local MainStroke = Instance.new("UIStroke", MainFrame)
+   MainStroke.Thickness = 3
+   task.spawn(function()
+       while true do
+           for i = 0, 1, 0.005 do
+               MainStroke.Color = Color3.fromHSV(i, 0.8, 1)
+               task.wait(0.01)
+           end
+       end
+   end)
+
+   -- ช่องใส่ตัวเลข
+   local InputBox = Instance.new("TextBox", MainFrame)
+   InputBox.Size = UDim2.new(0, 140, 0, 35)
+   InputBox.Position = UDim2.new(0.5, -70, 0, 20)
+   InputBox.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+   InputBox.Text = tostring(DefaultDash)
+   InputBox.PlaceholderText = "ใส่ระยะทาง..."
+   InputBox.TextColor3 = Color3.new(1, 1, 1)
+   InputBox.Font = Enum.Font.GothamBold
+   InputBox.TextSize = 16
+   Instance.new("UICorner", InputBox)
+
+   -- ปุ่มกดพุ่ง
+   local DashBtn = Instance.new("TextButton", MainFrame)
+   DashBtn.Size = UDim2.new(0, 140, 0, 40)
+   DashBtn.Position = UDim2.new(0.5, -70, 0, 65)
+   DashBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+   DashBtn.Text = "พุ่งไปข้างหน้า"
+   DashBtn.TextColor3 = Color3.new(1, 1, 1)
+   DashBtn.Font = Enum.Font.GothamBold
+   DashBtn.TextSize = 14
+   Instance.new("UICorner", DashBtn)
+
+   -- ลากย้ายได้
+   local dragging, dragInput, dragStart, startPos
+   local function update(input)
+       local delta = input.Position - dragStart
+       MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+   end
+
+   MainFrame.InputBegan:Connect(function(input)
+       if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+           dragging = true
+           dragStart = input.Position
+           startPos = MainFrame.Position
+           input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
+       end
+   end)
+
+   MainFrame.InputChanged:Connect(function(input)
+       if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
+   end)
+
+   UserInputService.InputChanged:Connect(function(input)
+       if input == dragInput and dragging then update(input) end
+   end)
+
+   -- ฟังก์ชันพุ่ง
+   DashBtn.MouseButton1Click:Connect(function()
+       local char = Player.Character
+       local root = char and char:FindFirstChild("HumanoidRootPart")
+       local distance = tonumber(InputBox.Text) or DefaultDash
+       
+       if root then
+           root.CFrame = root.CFrame * CFrame.new(0, 0, -distance)
+           DashBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+           DashBtn.TextColor3 = Color3.fromRGB(0, 0, 0)
+           task.wait(0.1)
+           DashBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+           DashBtn.TextColor3 = Color3.fromRGB(1, 1, 1)
+       end
+   end)
+end
+
+-- [[ Tab 1: Main & Teleport ]]
+local Tab1 = Window:CreateTab("📍 วาป & หลัก", 4483362458)
+-- วาปหาผู้เล่น
+Tab1:CreateSection("👤 วาปไปหาคน | พิมพ์ย่อได้")
+Tab1:CreateInput({
+   Name = "✍️ ใส่ชื่อ/ตัวย่อ",
+   PlaceholderText = "เช่น Aekk, Nat, B...",
+   Callback = function(text)
+      TargetPlayerName = text
+   end
+})
+Tab1:CreateButton({
+   Name = "🚀 วาปไปหาคนนี้",
+   Callback = function()
+      TeleportToPlayerByName(TargetPlayerName)
+   end
+})
+-- บันทึกจุดส่วนตัว
+Tab1:CreateSection("📍 บันทึกจุดส่วนตัว | 5 ช่อง")
+Tab1:CreateButton({ Name = "📌 บันทึกจุดที่ 1", Callback = function() SavePoint("Point1") end })
+Tab1:CreateButton({ Name = "🚀 วาปไปจุดที่ 1", Callback = function() TeleportToPoint("Point1") end })
+Tab1:CreateSection("📍 จุดที่ 2")
+Tab1:CreateButton({ Name = "📌 บันทึกจุดที่ 2", Callback = function() SavePoint("Point2") end })
+Tab1:CreateButton({ Name = "🚀 วาปไปจุดที่ 2", Callback = function() TeleportToPoint("Point2") end })
+Tab1:CreateSection("📍 จุดที่ 3")
+Tab1:CreateButton({ Name = "📌 บันทึกจุดที่ 3", Callback = function() SavePoint("Point3") end })
+Tab1:CreateButton({ Name = "🚀 วาปไปจุดที่ 3", Callback = function() TeleportToPoint("Point3") end })
+Tab1:CreateSection("📍 จุดที่ 4")
+Tab1:CreateButton({ Name = "📌 บันทึกจุดที่ 4", Callback = function() SavePoint("Point4") end })
+Tab1:CreateButton({ Name = "🚀 วาปไปจุดที่ 4", Callback = function() TeleportToPoint("Point4") end })
+Tab1:CreateSection("📍 จุดที่ 5")
+Tab1:CreateButton({ Name = "📌 บันทึกจุดที่ 5", Callback = function() SavePoint("Point5") end })
+Tab1:CreateButton({ Name = "🚀 วาปไปจุดที่ 5", Callback = function() TeleportToPoint("Point5") end })
+-- ระบบบิน
+Tab1:CreateSection("✈️ ระบบบิน")
+Tab1:CreateToggle({
+   Name = "🚁 Fly Mobile V1 (Fixed)",
+   CurrentValue = false,
+   Callback = function(v)
+      _G.Flying = v
+      local lp = game.Players.LocalPlayer
+      if _G.Flying then
+         local char = lp.Character or lp.CharacterAdded:Wait()
+         local root = char:WaitForChild("HumanoidRootPart", 10)
+         local hum = char:WaitForChild("Humanoid", 10)
+         hum.PlatformStand = true
+         local bv = Instance.new("BodyVelocity", root)
+         bv.Name = "FlyVel"
+         bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+         bv.Velocity = Vector3.new(0,0,0)
+         task.spawn(function()
+            while _G.Flying and root and root:FindFirstChild("FlyVel") do
+               bv.Velocity = workspace.CurrentCamera.CFrame.LookVector * 60
+               task.wait()
+            end
+            if bv then bv:Destroy() end
+            hum.PlatformStand = false
+         end)
+      else
+         local char = lp.Character
+         if char and char:FindFirstChild("HumanoidRootPart"):FindFirstChild("FlyVel") then
+            char.HumanoidRootPart.FlyVel:Destroy()
+            if char.Humanoid then char.Humanoid.PlatformStand = false end
+         end
+      end
+   end,
+})
+Tab1:CreateButton({
+   Name = "✈️ Run Fly V3 (External)",
+   Callback = function()
+      pcall(function()
+         loadstring(game:HttpGet("https://rawscripts.net/raw/Universal-Script-Fly-V3-X-132770"))()
+      end)
+   end,
+})
+-- GOD MODE + FREE CAM
+Tab1:CreateSection("🛡️ GOD MODE | 🎥 FREE CAM")
+Tab1:CreateButton({
+   Name = "💀 Run GOD MODE",
+   Callback = function()
+      pcall(function()
+         loadstring(game:HttpGet("https://raw.githubusercontent.com/mascaracathub/Test-Script/refs/heads/main/obfuscated_script-1765900058766.lua.txt"))()
+      end)
+   end,
+})
+Tab1:CreateButton({
+   Name = "🎥 Run FREE CAM",
+   Callback = function()
+      pcall(function()
+         loadstring(game:HttpGet("https://rawscripts.net/raw/Universal-Script-FREE-CAM-123525"))()
+      end)
+   end,
+})
+-- [[ Tab 2: Movement ]]
+local Tab2 = Window:CreateTab("⚡ การเคลื่อนไหว", 4483362458)
+-- เปิดใช้งาน Dash
+Tab2:CreateSection("⚡ BORS พุ่งไปข้างหน้า")
+Tab2:CreateButton({
+   Name = "🚀 เปิดแผงควบคุมพุ่ง",
+   Callback = function()
+      LoadBorsDash()
+   end
+})
+-- ความเร็วเดิน
+Tab2:CreateSection("⚡ ความเร็วเดิน")
+Tab2:CreateInput({
+   Name = "📈 ตั้งค่าความเร็ว",
+   PlaceholderText = "เช่น 16, 50, 100...",
+   Callback = function(text)
+      local num = tonumber(text)
+      if num and num > 0 then
+         LastSpeed = CurrentSpeed
+         CurrentSpeed = num
+         ApplyStats()
+      end
+   end,
+})
+Tab2:CreateButton({
+   Name = "🔄 รีเซ็ตเป็นค่าปกติ (16)",
+   Callback = function()
+      LastSpeed = CurrentSpeed
+      CurrentSpeed = DefaultSpeed
+      ApplyStats()
+   end,
+})
+Tab2:CreateButton({
+   Name = "↩️ ยกเลิกรีเซ็ต ความเร็ว",
+   Callback = function()
+      CurrentSpeed = LastSpeed
+      ApplyStats()
+   end,
+})
+-- ค่ากระโดด
+Tab2:CreateSection("⬆️ ค่ากระโดด")
+Tab2:CreateInput({
+   Name = "📈 ตั้งค่ากระโดด",
+   PlaceholderText = "เช่น 50, 150, 300...",
+   Callback = function(text)
+      local num = tonumber(text)
+      if num and num > 0 then
+         LastJump = CurrentJump
+         CurrentJump = num
+         ApplyStats()
+      end
+   end,
+})
+Tab2:CreateButton({
+   Name = "🔄 รีเซ็ตเป็นค่าปกติ (50)",
+   Callback = function()
+      LastJump = CurrentJump
+      CurrentJump = DefaultJump
+      ApplyStats()
+   end,
+})
+Tab2:CreateButton({
+   Name = "↩️ ยกเลิกรีเซ็ต กระโดด",
+   Callback = function()
+      CurrentJump = LastJump
+      ApplyStats()
+   end,
+})
+-- ความสามารถพิเศษ
+Tab2:CreateSection("🧱 ความสามารถพิเศษ")
+Tab2:CreateToggle({ Name = "🚧 Noclip (ทะลุกำแพง)", CurrentValue = false, Callback = function(v) _G.Noc = v end })
+Tab2:CreateToggle({
+   Name = "☁️ Air Walk (เดินบนอากาศ)",
+   CurrentValue = false,
+   Callback = function(v)
+      _G.AirWalk = v
+      local lp = game.Players.LocalPlayer
+      if _G.AirWalk then
+         task.spawn(function()
+            local part = nil
+            while _G.AirWalk and lp.Character do
+               local root = lp.Character:FindFirstChild("HumanoidRootPart")
+               if root then
+                  if not part or not part:IsDescendantOf(workspace) then
+                     part = Instance.new("Part")
+                     part.Name = "AirPlatform"
+                     part.Size = Vector3.new(6, 0.2, 6)
+                     part.Anchored = true
+                     part.CanCollide = true
+                     part.Transparency = 1
+                     part.Parent = workspace
+                  end
+                  part.CFrame = root.CFrame * CFrame.new(0, -3.2, 0)
+               end
+               task.wait(0.05)
+            end
+            if part then part:Destroy() end
+         end)
+      end
+   end,
+})
+Tab2:CreateToggle({ Name = "🧗 Wall Walk (Spider Fixed)", CurrentValue = false, Callback = function(v) _G.WallWalk = v end })
+Tab2:CreateToggle({ Name = "🦘 Inf Jump (กระโดดไม่จบ)", CurrentValue = false, Callback = function(v) _G.InfJump = v end })
+-- [[ Tab 3: Visual & System ]]
+local Tab3 = Window:CreateTab("👁️ มองเห็น & ระบบ", 4483362458)
+Tab3:CreateToggle({
+   Name = "👁️ ESP เรนโบว์ ไฮไลท์",
+   CurrentValue = false,
+   Callback = function(v)
+      _G.ESP_Highlight = v
+      if not v then
+         for _, objs in pairs(ESPObjects) do
+            if objs.Highlight then objs.Highlight:Destroy() end
+            objs.Highlight = nil
+         end
+      end
+   end
+})
+Tab3:CreateToggle({
+   Name = "📏 แสดงระยะทาง",
+   CurrentValue = false,
+   Callback = function(v)
+      _G.ESP_Distance = v
+      if not v then
+         for _, objs in pairs(ESPObjects) do
+            if objs.Text then objs.Text:Destroy() end
+            objs.Text = nil
+         end
+      end
+   end,
+})
+Tab3:CreateToggle({
+   Name = "☀️ Full Bright",
+   CurrentValue = false,
+   Callback = function(v)
+      local L = game:GetService("Lighting")
+      L.Brightness = v and 2 or 1
+      L.GlobalShadows = not v
+      L.ClockTime = v and 14 or 12
+   end,
+})
+Tab3:CreateToggle({
+   Name = "🚀 FPS Boost",
+   CurrentValue = false,
+   Callback = function(v)
+      for _, obj in pairs(game:GetDescendants()) do
+         if obj:IsA("BasePart") then
+            obj.Material = v and Enum.Material.SmoothPlastic or Enum.Material.Plastic
+            obj.Reflectance = 0
+         end
+      end
+   end,
+})
+Tab3:CreateToggle({ Name = "💤 Anti-AFK", CurrentValue = false, Callback = function(v) _G.AFK = v end })
+Tab3:CreateToggle({ Name = "🌫️ No Fog", CurrentValue = false, Callback = function(v) game:GetService("Lighting").FogEnd = v and 9e9 or 1000 end })
+-- ลูปทำงานเบื้องหลัง
+task.spawn(function()
+   local RunService = game:GetService("RunService")
+   local UIS = game:GetService("UserInputService")
+   local lp = game.Players.LocalPlayer
+   lp.CharacterAdded:Connect(function()
+      task.wait(0.2)
+      ApplyStats()
+   end)
+   RunService.RenderStepped:Connect(function(deltaTime)
+      if not lp.Character or not lp.Character:FindFirstChild("Humanoid") then
+         ClearESP()
+         return
+      end
+      local hum = lp.Character.Humanoid
+      local myRoot = lp.Character:FindFirstChild("HumanoidRootPart")
+      if not myRoot then ClearESP(); return end
+      RainbowOffset = RainbowOffset + deltaTime * RainbowSpeed
+      local rainbowColor = GetRainbowColor(RainbowOffset)
+      -- Noclip
+      if _G.Noc then
+         for _, p in pairs(lp.Character:GetDescendants()) do
+            if p:IsA("BasePart") then p.CanCollide = false end
+         end
+      end
+      -- Wall Walk
+      if _G.WallWalk and not _G.Flying then
+         local root = lp.Character.HumanoidRootPart
+         local ray = Ray.new(root.Position, root.CFrame.LookVector * 3)
+         local hit = workspace:FindPartOnRayWithIgnoreList(ray, {lp.Character})
+         if hit then
+            root.Velocity = Vector3.new(root.Velocity.X, 25, root.Velocity.Z)
+         end
+      end
+      -- คงค่ากระโดด
+      if hum.Health > 0 then
+         hum.UseJumpPower = true
+         hum.JumpPower = CurrentJump
+      end
+      -- อัปเดต ESP
+      local existing = {}
+      for _, plr in ipairs(game:GetService("Players"):GetPlayers()) do
+         if plr ~= lp and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") and plr.Character.Humanoid.Health > 0 then
+            existing[plr.Name] = true
+            local root = plr.Character.HumanoidRootPart
+            local distance = math.floor((myRoot.Position - root.Position).Magnitude)
+            -- ไฮไลท์
+            if _G.ESP_Highlight then
+               local hl = plr.Character:FindFirstChild("DolaESP_HL")
+               if not hl then
+                  hl = Instance.new("Highlight")
+                  hl.Name = "DolaESP_HL"
+                  hl.Adornee = plr.Character
+                  hl.FillTransparency = 0.6
+                  hl.OutlineTransparency = 0
+                  hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                  hl.Parent = plr.Character
+               end
+               hl.FillColor = rainbowColor
+               hl.OutlineColor = rainbowColor
+            end
+            -- ระยะทาง
+            if _G.ESP_Distance then
+               local text = root:FindFirstChild("DolaESP_Text")
+               if not text then
+                  text = Instance.new("BillboardGui")
+                  text.Name = "DolaESP_Text"
+                  text.Size = UDim2.new(0, 70, 0, 24)
+                  text.AlwaysOnTop = true
+                  text.StudsOffset = Vector3.new(0, 3, 0)
+                  text.Adornee = root
+                  text.Parent = root
+                  local label = Instance.new("TextLabel")
+                  label.Name = "Label"
+                  label.Size = UDim2.new(1,0,1,0)
+                  label.BackgroundColor3 = Color3.new(0,0,0)
+                  label.BackgroundTransparency = 0.25
+                  label.BorderSizePixel = 0
+                  label.TextColor3 = Color3.new(1,1,1)
+                  label.Font = Enum.Font.GothamBold
+                  label.TextSize = 13
+                  label.Parent = text
+               end
+               text.Label.Text = distance .. "m"
+            end
+         end
+      end
+      -- ลบของคนที่ออกไป
+      for name, objs in pairs(ESPObjects) do
+         if not existing[name] then
+            if objs.Highlight then objs.Highlight:Destroy() end
+            if objs.Text then objs.Text:Destroy() end
+            ESPObjects[name] = nil
+         end
+      end
+   end)
+   -- Inf Jump
+   UIS.JumpRequest:Connect(function()
+      if _G.InfJump and lp.Character and lp.Character:FindFirstChild("Humanoid") then
+         lp.Character.Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+      end
+   end)
+   -- Anti-AFK
+   lp.Idled:Connect(function()
+      if _G.AFK then
+         local VU = game:GetService("VirtualUser")
+         VU:Button2Down(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+         task.wait(1)
+         VU:Button2Up(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+      end
+   end)
+end)
+
